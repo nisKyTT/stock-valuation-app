@@ -670,8 +670,9 @@ tab_watch, tab_detail, tab_port = st.tabs(["📊 自選排行", "🔍 個股體�
 # Tab 1: 自選組合批次排行 (圖示卡片版)
 # ==========================================
 with tab_watch:
-    groups = {
+        groups = {
         "全部自選 (20檔)": "GOOG, TSM, NVDA, MSFT, AMZN, META, AAPL, ASML, AMD, AVGO, VRT, V, MA, AXP, JPM, O, ABBV, TGT, MMM, VZ",
+        "🎯 備用潛力股 (5檔)": "UNH, VST, BRK-B, ETN, AVGO",
         "科技與AI核心": "GOOG, TSM, NVDA, MSFT, AMZN, META, AAPL, ASML, AMD, AVGO, VRT",
         "金融與防禦收息": "V, MA, AXP, JPM, O, ABBV, TGT, MMM, VZ"
     }
