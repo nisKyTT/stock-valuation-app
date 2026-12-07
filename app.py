@@ -308,11 +308,40 @@ def finnhub_get(endpoint, params):
     except Exception:
         return None
 
-# --- 雙通道繁體中文翻譯引擎 ---
+# --- 三通道繁體中文翻譯引擎（含快取防毒保護）---
+import html
+import re
+
 @st.cache_data(ttl=86400, show_spinner=False)
-def translate_to_zh_tw(text):
-    if not text: return text
-    clean_text = text.strip()
+def _cached_translate(clean_text):
+    # 通道 1：Google Mobile 網頁端（高可用、極少被雲端 IP 阻擋）
+    try:
+        url = f"https://translate.google.com/m?sl=auto&tl=zh-TW&q={urllib.parse.quote(clean_text)}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            page = resp.read().decode("utf-8", errors="ignore")
+            m = re.search(r'class="(?:result-container|t0)">([^<]+)<', page)
+            if m:
+                res = html.unescape(m.group(1)).strip()
+                if res and res != clean_text:
+                    return res
+    except Exception:
+        pass
+
+    # 通道 2：Google Translate API (GTX)
+    try:
+        url = "https://translate.googleapis.com/translate_a/single"
+        params = {"client": "gtx", "sl": "auto", "tl": "zh-TW", "dt": "t", "q": clean_text}
+        req = urllib.request.Request(f"{url}?{urllib.parse.urlencode(params)}", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            res_json = json.loads(resp.read().decode("utf-8"))
+            translated = "".join([seg[0] for seg in res_json[0] if seg and seg[0]])
+            if translated and translated.strip():
+                return translated.strip()
+    except Exception:
+        pass
+
+    # 通道 3：MyMemory 備援 API
     try:
         url = f"https://api.mymemory.translated.net/get?q={urllib.parse.quote(clean_text)}&langpair=en|zh-TW"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -320,20 +349,21 @@ def translate_to_zh_tw(text):
             data = json.loads(resp.read().decode("utf-8"))
             res_txt = data.get("responseData", {}).get("translatedText", "")
             if res_txt and not res_txt.startswith("MYMEMORY WARNING"):
-                return res_txt
+                return res_txt.strip()
     except Exception:
         pass
+
+    # 若全數通道皆失敗則拋出異常，確保 Streamlit 不會把「英文」存進 24 小時快取！
+    raise RuntimeError("Translation temporarily unavailable")
+
+def translate_to_zh_tw(text):
+    if not text:
+        return text
+    clean_text = text.strip()
     try:
-        url = "https://translate.googleapis.com/translate_a/single"
-        params = {"client": "gtx", "sl": "en", "tl": "zh-TW", "dt": "t", "q": clean_text}
-        req = urllib.request.Request(f"{url}?{urllib.parse.urlencode(params)}", headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=4) as response:
-            res_json = json.loads(response.read().decode("utf-8"))
-            translated = "".join([seg[0] for seg in res_json[0] if seg and seg[0]])
-            if translated: return translated
+        return _cached_translate(clean_text)
     except Exception:
-        pass
-    return clean_text
+        return clean_text
 
 # --- 全球 7 大權威財經媒體抓取 ---
 HIGH_IMPACT_KEYWORDS = {
